@@ -6002,6 +6002,32 @@ TEST_CASE("QSmolar branch selection via guess.T (water saturated vapor)", "[2773
     CHECK(AS->T() == Catch::Approx(T_anchor).epsilon(0.01));
 }
 
+TEST_CASE("HmolarP update_with_guesses accepts T and rho guesses", "[2773][guesses][HmolarP]") {
+    std::shared_ptr<CoolProp::AbstractState> AS(CoolProp::AbstractState::factory("HEOS", "Water"));
+    const double p = 1.0e5;
+    const double T_anchor = 350.0;
+    AS->update(CoolProp::PT_INPUTS, p, T_anchor);
+    const double h_target = AS->hmolar();
+
+    SECTION("guess.T seeds the outer HmolarP solve") {
+        CoolProp::GuessesStructure g;
+        g.T = T_anchor;
+        REQUIRE_NOTHROW(AS->update_with_guesses(CoolProp::HmolarP_INPUTS, h_target, p, g));
+        CHECK(AS->T() == Catch::Approx(T_anchor).epsilon(1e-6));
+        CHECK(AS->p() == Catch::Approx(p).epsilon(1e-6));
+        CHECK(AS->hmolar() == Catch::Approx(h_target).epsilon(1e-6));
+    }
+
+    SECTION("guess.rhomolar back-calculates a T seed") {
+        CoolProp::GuessesStructure g;
+        g.rhomolar = AS->rhomolar();
+        REQUIRE_NOTHROW(AS->update_with_guesses(CoolProp::HmolarP_INPUTS, h_target, p, g));
+        CHECK(AS->T() == Catch::Approx(T_anchor).epsilon(1e-6));
+        CHECK(AS->p() == Catch::Approx(p).epsilon(1e-6));
+        CHECK(AS->hmolar() == Catch::Approx(h_target).epsilon(1e-6));
+    }
+}
+
 // Edge-case coverage gaps surfaced in PR #2835 review (S4):
 TEST_CASE("Saturation branch flash: edge cases (#2773)", "[2773][edge_cases]") {
 

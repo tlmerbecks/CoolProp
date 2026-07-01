@@ -3325,6 +3325,70 @@ void FlashRoutines::HSU_P_flash_singlephase_Brent(HelmholtzEOSMixtureBackend& HE
     }
 }
 
+void FlashRoutines::HSU_P_flash_with_guesses(HelmholtzEOSMixtureBackend& HEOS, parameters other, const GuessesStructure& guess) {
+    CoolPropDbl value = NAN;
+    switch (other) {
+        case iSmolar:
+            value = HEOS.smolar();
+            break;
+        case iHmolar:
+            value = HEOS.hmolar();
+            break;
+        case iUmolar:
+            value = HEOS.umolar();
+            break;
+        default:
+            throw ValueError(format("Input for other [%s] is invalid", get_parameter_information(other, "long").c_str()));
+    }
+
+    CoolPropDbl T_guess = NAN;
+    if (ValidNumber(guess.T)) {
+        T_guess = guess.T;
+    } else if (ValidNumber(guess.rhomolar) && guess.rhomolar > 0) {
+        const CoolPropDbl R = HEOS.gas_constant();
+        if (ValidNumber(R) && R > 0) {
+            T_guess = HEOS.p() / (R * guess.rhomolar);
+        }
+    }
+
+    if (ValidNumber(T_guess)) {
+        class solver_resid : public FuncWrapper1DWithTwoDerivs
+        {
+           public:
+            HelmholtzEOSMixtureBackend* HEOS;
+            CoolPropDbl p, value;
+            parameters other;
+
+            solver_resid(HelmholtzEOSMixtureBackend* HEOS, CoolPropDbl p, CoolPropDbl value, parameters other)
+              : HEOS(HEOS), p(p), value(value), other(other) {}
+
+            double call(double T) override {
+                HEOS->update(PT_INPUTS, p, T);
+                return HEOS->keyed_output(other) - value;
+            }
+            double deriv(double T) override {
+                return HEOS->first_partial_deriv(other, iT, iP);
+            }
+            double second_deriv(double T) override {
+                return HEOS->second_partial_deriv(other, iT, iP, iT, iP);
+            }
+        };
+        solver_resid resid(&HEOS, HEOS.p(), value, other);
+        try {
+            Halley(resid, T_guess, 1e-10, 100);
+            const auto resid_final = static_cast<double>(HEOS.keyed_output(other) - value);
+            const double resid_scale = std::abs(static_cast<double>(value)) + 1.0;
+            if (ValidNumber(resid_final) && std::abs(resid_final) <= 1e-6 * resid_scale) {
+                return;
+            }
+        } catch (...) {
+            // Fall through to the default bracketed path below.
+        }
+    }
+
+    HSU_P_flash(HEOS, other);
+}
+
 // P given and one of H, S, or U
 void FlashRoutines::HSU_P_flash(HelmholtzEOSMixtureBackend& HEOS, parameters other) {
     bool saturation_called = false;

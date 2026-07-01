@@ -187,6 +187,13 @@ class FlashRoutines
     /// @param other The index for the other input from CoolProp::parameters; allowed values are iHmolar, iSmolar, iUmolar
     static void HSU_P_flash(HelmholtzEOSMixtureBackend& HEOS, parameters other);
 
+    /// Variant of HSU_P_flash that uses a GuessesStructure to seed the temperature solve
+    /// for HmolarP-style updates when available.
+    /// @param HEOS The HelmholtzEOSMixtureBackend to be used
+    /// @param other The index for the other input from CoolProp::parameters; allowed values are iHmolar, iSmolar, iUmolar
+    /// @param guess The GuessesStructure with optional T and rhomolar hints
+    static void HSU_P_flash_with_guesses(HelmholtzEOSMixtureBackend& HEOS, parameters other, const GuessesStructure& guess);
+
     /// The single-phase flash routine for the pairs (P,H), (P,S), and (P,U).  Similar analysis is needed
     /// @param HEOS The HelmholtzEOSMixtureBackend to be used
     /// @param other The index for the other input from CoolProp::parameters; allowed values are iHmolar, iSmolar, iUmolar
